@@ -13,9 +13,9 @@ Aplicação privada para um pequeno grupo acompanhar preços de combustíveis e 
 
 ## Configuração local
 
-1. Instale Node.js 22 ou superior, Docker Desktop e Supabase CLI.
+1. Instale Node.js 22 ou superior, Docker Desktop e Supabase CLI v3.
 2. `npm ci`
-3. `npx supabase start` e `npx supabase db reset` para aplicar a migration e o seed local. O Docker deve estar em execução.
+3. Com o Docker em execução, rode `npx supabase start` para iniciar o banco local. Se ele já existir, aplique as migrações pendentes com `npx supabase db push` e reinicie a stack local para carregar a configuração de Auth.
 4. Copie `.env.example` para `.env.local`. Preencha as variáveis Supabase com os valores de `npx supabase status` ou do painel do projeto. Configure Gemini/ORS se quiser testar chamadas reais; sem essas chaves, o app mantém digitação manual e navegação externa.
 5. `npm run dev` e abra `http://localhost:3000`.
 
@@ -23,13 +23,35 @@ O seed cria seis postos fictícios perto de Cuiabá. Após criar um usuário loc
 
 ## Supabase hospedado
 
-1. Crie um projeto e aplique a migration de `supabase/migrations` com `npx supabase link` e `npx supabase db push`, ou execute o SQL no editor do projeto. Confirme que o esquema `public` está exposto na Data API. A migration faz os `GRANT`s explícitos e ativa RLS.
-2. Em **Authentication → General Configuration**, desative **Allow new users to sign up**. Mantenha o provedor Email habilitado para o login dos usuários existentes e desative login anônimo. Crie ou convide cada usuário pelo painel **Authentication → Users**. A migration cria o perfil automaticamente quando um usuário é criado; usuários preexistentes recebem um perfil no backfill. No ambiente local, isso corresponde a `[auth].enable_signup = false` e `[auth.email].enable_signup = true`.
-3. Configure a **Site URL** e a URL de redirecionamento `https://SEU-DOMINIO/auth/callback` em Authentication. O fluxo de recuperação de senha depende desse redirecionamento e de envio de e-mail configurado.
+1. Após `npx supabase login`, confira o histórico com `npx supabase migration list --remote=SEU_PROJECT_REF` e aplique as migrações pendentes com `npx supabase db push --remote=SEU_PROJECT_REF`. Mantenha o esquema `public` exposto na Data API.
+2. Em **Authentication → Sign In / Providers**, mantenha **Allow new users to sign up** desligado durante a preparação. Habilite o provedor Email e **Confirm email**. Mantenha **Allow anonymous sign-ins** desligado.
+3. Configure a **Site URL** como o endereço oficial do Gasoline e permita `https://SEU-DOMINIO/auth/callback` em **Authentication → URL Configuration**. O domínio oficial atende aos links de confirmação, recuperação e cadastro.
 4. O bucket privado `station-photos` é criado pela migration. Somente integrantes autenticados podem ler fotos; cada pessoa envia e remove arquivos apenas na própria pasta `price-reports/{user-id}/...`. Fotos têm limite de 2 MiB e MIME WebP ou JPEG. Links de leitura expiram após 60 segundos.
 5. Revise no painel as políticas e os grants antes de liberar o grupo. Pessoas autenticadas podem ver postos, perfis, preços e comentários; podem registrar preços e comentários, e editar apenas o próprio perfil/comentário. Postos são cadastrados pelo administrador via SQL.
 
-Não reaplique o SQL diretamente em um banco já migrado. Confira `npx supabase migration list` antes de `db push`; esta versão não acrescenta migrations. Nunca configure `service_role` ou secret keys como `NEXT_PUBLIC_*`. Use HTTPS para câmera e geolocalização fora de `localhost`.
+Use HTTPS para câmera e geolocalização fora de `localhost`. Mantenha chaves secretas fora das variáveis `NEXT_PUBLIC_*`.
+
+### Liberar autocadastro por convite
+
+1. Configure um [SMTP próprio no Supabase](https://supabase.com/docs/guides/auth/auth-smtp) em **Authentication → Emails → SMTP Settings**. O envio padrão só atende a equipe do projeto. No provedor SMTP, desative o rastreamento de cliques nos links de autenticação.
+2. Publique a versão que inclui `/auth/confirm`. Copie o conteúdo de `supabase/templates/confirmation.html` para **Confirm sign up** e `supabase/templates/recovery.html` para **Reset password** em **Authentication → Emails → Templates**. Os botões da página de confirmação permitem abrir o e-mail em outro navegador e evitam que uma prévia use o link antes da pessoa.
+3. Em **Authentication → Auth Hooks**, habilite **Before User Created** como função Postgres `private.require_signup_invite`. Só então ligue **Allow new users to sign up**. Teste que o cadastro sem convite é rejeitado e que um cadastro com convite recebe o e-mail e entra após confirmar.
+4. No SQL Editor, gere um link para compartilhar em particular com o grupo. Ajuste o domínio e o prazo conforme necessário.
+
+   ```sql
+   with new_invite as materialized (
+     select encode(extensions.gen_random_bytes(32), 'hex') as token
+   ), saved as (
+     insert into private.signup_invites (token_hash, expires_at)
+     select encode(sha256(convert_to(token, 'UTF8')), 'hex'), now() + interval '7 days'
+     from new_invite
+     returning expires_at
+   )
+   select 'https://SEU-DOMINIO/convite#' || token as link, expires_at
+   from new_invite cross join saved;
+   ```
+
+O link pode ser reutilizado até expirar. Quem tem o link pode criar uma conta, após confirmar o próprio e-mail. Para revogar um convite, antecipe o `expires_at` da linha correspondente em `private.signup_invites`. O banco guarda o hash. No ambiente local, use `http://localhost:3000` para gerar o link e abra os e-mails de teste em `http://localhost:54324`.
 
 ## Variáveis
 
@@ -47,14 +69,14 @@ O modelo é configurável, sem substituição automática. Se a conta não tiver
 
 Estes passos são operacionais: nenhum projeto cloud ou deploy é criado pelos comandos de teste do repositório.
 
-1. Prepare o projeto Supabase conforme a seção anterior. Para um projeto novo, faça `npx supabase login`, `npx supabase link --project-ref SEU_PROJECT_REF`, confira `npx supabase migration list`, depois aplique `npx supabase db push`. O arquivo é `supabase/migrations/20261007001807_initial_schema.sql`. Não use `db reset` em produção nem aplique o seed fictício.
+1. Prepare o projeto conforme a seção [Supabase hospedado](#supabase-hospedado). Aplique as migrações pendentes e deixe o seed fictício no ambiente local.
 2. Crie as chaves no [Google AI Studio](https://aistudio.google.com/apikey) e no [OpenRouteService](https://openrouteservice.org/dev/). Confirme modelo, cotas e orçamento disponíveis em cada conta. O host de rotas usado é `https://api.heigit.org/openrouteservice`.
 3. Confira as alterações, faça commit e envie a versão aprovada ao GitHub. Na Vercel, importe `GustavoVezetiv/Gasoline` (ou abra o projeto já vinculado), selecionando o diretório raiz e o preset **Next.js**. Use Node.js **22.x**, instalação `npm ci`, build `npm run build` e diretório de saída padrão do Next.js.
 4. Em **Settings → Environment Variables**, cadastre as cinco variáveis da tabela no ambiente **Production**. Para previews, configure-as também em **Preview**, preferencialmente com um Supabase de testes. Gemini/ORS nunca recebem prefixo `NEXT_PUBLIC_`.
 5. Configure `main` como branch de produção se esse for o fluxo de publicação escolhido. Execute o deploy pelo painel; em projetos já vinculados, um push para a branch de produção pode publicar automaticamente. Alterações de variáveis exigem um novo deployment. Consulte a [integração oficial Next.js/Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs).
-6. Com o endereço HTTPS definitivo, ajuste no Supabase **Authentication → URL Configuration**: **Site URL** = `https://SEU-DOMINIO` e **Redirect URLs** incluindo `https://SEU-DOMINIO/auth/callback`. Configure SMTP para convites/recuperação, mantenha cadastro público e login anônimo desativados e crie os integrantes em **Authentication → Users**.
+6. Depois da publicação, conclua [a configuração do cadastro por convite](#liberar-autocadastro-por-convite) no projeto Supabase.
 7. Cadastre os postos reais em `public.stations` pelo SQL Editor/Table Editor do Supabase, com nome, endereço, latitude, longitude e `active = true`. Verifique que `station-photos` permanece privado e que RLS está ativa. Não há cadastro administrativo de postos no app.
-8. Faça o teste de aceite em HTTPS: login/recuperação; registro manual; foto → identificar → revisar → salvar; histórico → Ver foto; mapa → selecionar → Traçar rota → Navegar; depois teste as mesmas ações na PWA instalada. Confira as chamadas reais a Gemini/ORS e as cotas antes de liberar o grupo.
+8. Faça o teste de aceite em HTTPS. Confira cadastro por convite e confirmação de e-mail, login e recuperação de senha, registro manual, envio de foto com revisão, foto no histórico e rota no mapa. Repita na PWA instalada. Confira as chamadas reais a Gemini/ORS e as cotas antes de liberar o grupo.
 
 ## Uso e decisões
 
@@ -78,7 +100,7 @@ npm run build
 npm audit --omit=dev
 ```
 
-Os testes cobrem Haversine, custo, frescor, último preço, JSON e resposta incompleta do Gemini, coordenadas/GeoJSON, conversão de distância/duração, URLs de navegação, sessões, CSRF, imagens inválidas, limites e falhas dos provedores. Gemini, ORS e Supabase são simulados nos testes de endpoints; `npm test` não chama serviços externos nem consome créditos. Para testar RLS e a migration em um banco local, inicie Docker/Supabase e execute `npx supabase db reset`; isso reinicializa apenas o banco local.
+Os testes cobrem Haversine, custo, frescor, último preço, JSON e resposta incompleta do Gemini, coordenadas/GeoJSON, conversão de distância/duração, URLs de navegação, sessões, CSRF, imagens inválidas, limites e falhas dos provedores. Gemini, ORS e Supabase são simulados nos testes de endpoints. `npm test` roda sem serviços externos. Para testar Auth e RLS de ponta a ponta, use a stack Supabase local e o Mailpit.
 
 Na revisão desta versão, a interface foi exercitada no navegador com dados fictícios em larguras de 390 e 320 px: lista/mapa, troca de combustível, seleção, rota simulada, galeria/compressão, aviso antes da análise e preenchimento de campos sem substituir valores manuais. Essa revisão não equivale a testar Safari ou hardware real.
 
@@ -100,6 +122,6 @@ Na revisão desta versão, a interface foi exercitada no navegador com dados fic
 
 ## Limitações do MVP
 
-Sem sincronização offline ou cadastro de postos na interface. A IA pode errar em placas inclinadas/reflexivas; sempre revise os valores. A proteção de grupo depende de manter o cadastro público desativado e controlar a criação de contas no Supabase. Configuração das chaves, teste real dos provedores, Auth/Storage hospedados e aceite em dispositivos reais continuam necessários antes de disponibilizar o MVP.
+O cadastro de postos continua administrativo e o aplicativo funciona online. A IA pode errar em placas inclinadas ou com reflexos. Revise os valores antes de salvar. O acesso do grupo depende do hook de convite e da confirmação de e-mail no Supabase.
 
 A auditoria de dependências de produção (`npm audit --omit=dev`) não apontou vulnerabilidades na revisão. A auditoria completa indicou cinco alertas derivados de `braces` na cadeia de `eslint-config-next`; a versão publicada de `braces` ainda era 3.0.3, sem correção compatível disponível. Não foi aplicado o downgrade de Next/ESLint sugerido por `npm audit fix --force`.
