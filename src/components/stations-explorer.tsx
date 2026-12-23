@@ -7,6 +7,7 @@ import { Brand } from './brand'
 import { FuelSelector } from './fuel-selector'
 import { StationsMap } from './stations-map'
 import { useFuelPreference } from '@/lib/fuel-preference'
+import { fuelLabel } from '@/lib/fuels'
 import { getLocation, haversineKm, type Coordinates } from '@/lib/geo'
 import { estimatedTotal, freshness, sortStations, stationsForFuel } from '@/lib/pricing'
 import type { PriceReport, Profile, Station } from '@/lib/types'
@@ -42,7 +43,7 @@ export function StationsExplorer({ stations, latestPrices, profile }: { stations
   }
   return <main className="shell page explorer-page">
     <header className="topbar"><Brand /><Link className="topbar-action" href="/report" aria-label="Atualizar preço"><Plus size={22} /></Link></header>
-    <div className="explorer-heading"><div><p className="eyebrow">EXPLORAR</p><h1>Postos</h1></div><FuelSelector value={fuel} onChange={setFuel} compact /></div>
+    <div className="explorer-heading"><div><h1>Postos</h1></div><FuelSelector value={fuel} onChange={setFuel} compact /></div>
     <button className="location-row" onClick={locate} type="button"><LocateFixed size={19} /><span>{locationMessage}</span><ArrowUpRight size={17} /></button>
     <div className="view-toggle" role="group" aria-label="Visualização"><button className={view === 'list' ? 'selected' : ''} type="button" onClick={() => setView('list')}><List size={17} /> Lista</button><button className={view === 'map' ? 'selected' : ''} type="button" onClick={() => setView('map')}><MapIcon size={17} /> Mapa</button></div>
     {view === 'map' ? <><StationsMap stations={sorted} location={location} onLocation={(value) => { setLocation(value); setLocationMessage('Distâncias aproximadas') }} /><p className="footnote">Os valores exibidos correspondem a {fuel === 'gasoline' ? 'gasolina comum' : fuel.replace('_', ' ').toUpperCase()}.</p></> : <>
@@ -50,11 +51,11 @@ export function StationsExplorer({ stations, latestPrices, profile }: { stations
       {mode === 'cost' && !canEstimate && <p className="hint">Para estimar o custo total, <Link href="/profile">configure seu veículo</Link> e permita a localização. Enquanto isso, mostramos os menores preços.</p>}
       {mode === 'distance' && !location && <p className="hint">Permita a localização para ordenar por distância. Enquanto isso, mostramos os menores preços.</p>}
       {saving !== null && saving > 0.05 && <div className="saving">Economia estimada de {money(saving)} frente à próxima opção.</div>}
-      <div className="list-heading"><span>{sorted.length} {sorted.length === 1 ? 'posto' : 'postos'}</span><span>{fuel.replace('_', ' ')}</span></div>
+      <div className="list-heading"><span>{sorted.length} {sorted.length === 1 ? 'posto' : 'postos'}</span><span>{fuelLabel(fuel)}</span></div>
       <div className="station-list">{sorted.map((station, index) => {
         const fresh = station.report ? freshness(station.report.created_at) : null
         const distance = distances.get(station.id)
-        return <Link href={`/stations/${station.id}`} className="station-row" key={station.id}><div className="station-main"><div className="station-name"><span>{station.name}</span>{index === 0 && station.report && <span className="best-tag">{mode === 'distance' && location ? 'MAIS PERTO' : mode === 'cost' && canEstimate ? 'MELHOR CUSTO' : 'MENOR PREÇO'}</span>}</div><div className="station-meta">{distance !== undefined && Number.isFinite(distance) ? `≈ ${distance.toFixed(1).replace('.', ',')} km` : station.address ?? 'Distância indisponível'}{fresh && <><span aria-hidden="true"> · </span><span className={`freshness ${fresh.level}`}>{fresh.label}</span></>}</div>{station.report?.profiles?.name && <div className="station-by">por {station.report.profiles.name}</div>}</div><div className="station-price">{station.report ? <><strong>{money(station.report.price, 3)}</strong><span>/L</span></> : <span className="no-price">Sem preço</span>}</div></Link>
+        return <Link href={`/stations/${station.id}`} className="station-row" key={station.id}><div className="station-main"><div className="station-name"><span>{station.name}</span>{index === 0 && station.report && <span className="best-tag">{mode === 'distance' && location ? 'Mais perto' : mode === 'cost' && canEstimate ? 'Melhor custo' : 'Menor preço'}</span>}</div><div className="station-meta">{distance !== undefined && Number.isFinite(distance) ? `≈ ${distance.toFixed(1).replace('.', ',')} km` : station.address ?? 'Distância indisponível'}{fresh && <><span aria-hidden="true"> · </span><span className={`freshness ${fresh.level}`}>{fresh.label}</span></>}</div>{station.report?.profiles?.name && <div className="station-by">por {station.report.profiles.name}</div>}</div><div className="station-price">{station.report ? <><strong>{money(station.report.price, 3)}</strong><span>/L</span></> : <span className="no-price">Sem preço</span>}</div></Link>
       })}</div>
       <p className="footnote">Distâncias em linha reta e custos são estimativas. Confira o preço no posto.</p>
     </>}
