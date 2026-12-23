@@ -109,7 +109,7 @@ export function ReportForm({ stations, initialStation, loadError = false }: { st
   }
   return <main className="shell page report-page">
     <header className="simple-header"><Link href="/home" aria-label="Voltar"><ArrowLeft /></Link><span>Novo preço</span><span /></header>
-    <div className="form-intro"><p className="eyebrow">AJUDE O GRUPO</p><h1>Atualizar preço</h1><p>Leva só alguns segundos.</p></div>
+    <div className="form-intro"><h1>Atualizar preço</h1><p>Leva só alguns segundos.</p></div>
     {nearest && nearest.distance < 0.3 && <button disabled={locked} type="button" className="suggestion" onClick={() => setStationId(nearest.station.id)}>Você está no <strong>{nearest.station.name}</strong>? <span>Selecionar</span></button>}
     {loadError && <p className="form-error" role="alert">Não foi possível carregar os postos. Verifique a conexão e atualize a página.</p>}
     <form onSubmit={submit} className="form-stack">

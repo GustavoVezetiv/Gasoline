@@ -8,6 +8,6 @@ export default async function HomePage() {
   const { data: auth } = await db.auth.getClaims()
   let data
   try { data = await homeData(auth!.claims.sub) }
-  catch { return <main className="shell page"><h1>Não foi possível carregar os postos</h1><p className="mt-4 text-neutral-600">Verifique a conexão e tente atualizar a página.</p></main> }
+  catch { return <main className="shell page"><h1>Não foi possível carregar os postos</h1><p className="mt-4 muted">Verifique a conexão e tente atualizar a página.</p></main> }
   return <HomeSummary {...data} />
 }

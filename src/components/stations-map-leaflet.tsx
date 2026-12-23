@@ -28,11 +28,11 @@ export function StationsMapLeaflet({ stations, location, selectedId, onSelect, r
   return <div className="station-map"><MapContainer center={center} zoom={13} scrollWheelZoom={false} aria-label="Mapa de postos">
     <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
     <FitBounds pointsKey={pointsKey} isRoute={Boolean(route)} />
-    {routePoints && <Polyline positions={routePoints} pathOptions={{ color: '#111', weight: 5, opacity: 0.8 }} />}
+    {routePoints && <Polyline positions={routePoints} pathOptions={{ color: '#6546f0', weight: 5, opacity: 0.8 }} />}
     {stations.map((station) => <Marker key={station.id} position={[station.latitude, station.longitude]} title={`${station.name}: ${station.report ? money(station.report.price) : 'sem preço'}`} zIndexOffset={selectedId === station.id ? 1000 : 0} eventHandlers={{ click: () => onSelect(station.id) }} icon={divIcon({
       className: `fuel-marker${selectedId === station.id ? ' selected' : ''}`,
       html: `${fuelIcon}<span>${station.report ? money(station.report.price) : '—'}</span>`, iconSize: [112, 44], iconAnchor: [56, 22],
     })} />)}
-    {location && <CircleMarker center={[location.latitude, location.longitude]} radius={8} pathOptions={{ color: '#fff', fillColor: '#2563eb', fillOpacity: 1, weight: 3 }}><Tooltip>Você está aqui</Tooltip></CircleMarker>}
+    {location && <CircleMarker center={[location.latitude, location.longitude]} radius={8} pathOptions={{ color: '#fff', fillColor: '#6546f0', fillOpacity: 1, weight: 3 }}><Tooltip>Você está aqui</Tooltip></CircleMarker>}
   </MapContainer></div>
 }
